@@ -5,7 +5,7 @@
   "version": "0.3.0",
   "author": "tjcelaya",
   "license": "MIT",
-  "description": "Workspace switcher that shows each workspace's number followed by the icons of the apps open on it.",
+  "description": "Workspace switcher that shows numbers for empty workspaces and app icons for occupied workspaces.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,13 +14,12 @@
   },
   "barWidget": {
     "displayName": "Workspace icons",
-    "description": "Workspace numbers with the app icons on each. Terminals show the program running inside them.",
+    "description": "Numbers for empty workspaces and dimmed app icons for occupied ones; multiple icons are grouped by a subtle line. Terminals show the program running inside them.",
     "category": "Compositor",
     "allowMultiple": false,
     "defaultSection": "left",
     "defaults": {
       "persistentWorkspaces": "1-5",
-      "separator": "|",
       "dedupe": true,
       "pollSec": 3,
       "iconSize": 14,
@@ -41,12 +40,6 @@
         "type": "boolean",
         "label": "Show only the workspaces on this bar's monitor",
         "defaultValue": false
-      },
-      {
-        "key": "separator",
-        "type": "string",
-        "label": "Separator between workspaces",
-        "defaultValue": "|"
       },
       {
         "key": "dedupe",

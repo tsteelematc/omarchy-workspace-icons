@@ -1,23 +1,30 @@
 # omarchy-workspace-icons
 
 An omarchy-shell bar widget (`tjcelaya.workspace-icons`) that replaces the stock workspace
-switcher. Each workspace shows its number followed by the icons of the apps open on it:
+switcher. Empty workspaces show their number; occupied workspaces show only the icons of the
+apps open on them:
 
 ```
-1: [teams] [signal] [solidtime] | 2: [herdr] [omawrite] | 3: [spotify] [solidtime] | 4: [discord] | 5: [brave]
+1 [teams] · [signal] · [solidtime] 3 [herdr] · [omawrite] [spotify] · [solidtime] [discord] [brave] 7
 ```
 
 ![the bar above, with workspace 2 hovered: its herdr terminal with the four agents inside it, then its two Omawrite windows](preview.png)
 
-In the preview, workspace 2 is focused and hovered. Its terminal hosts agent sessions, so it
-wears the agent-host icon in the bar, and the panel lists them; the two Omawrite windows
-collapse to one icon in the bar but each get a row in the panel.
+The preview shows the hover panel and agent rows; its bar still shows the previous
+number-plus-icons layout. Workspace 2's terminal hosts agent sessions, so it wears the
+agent-host icon, and the panel lists them; the two Omawrite windows collapse to one icon in the
+bar but each get a row in the panel.
 
-- The focused workspace's number is highlighted and underlined; empty workspaces are dimmed.
+- The focused workspace is marked with a small, muted foreground dot; its number stays in the
+  normal foreground color. Workspace groups have no separators, and small dots distinguish
+  multiple app icons within a workspace. App icons are slightly dimmed; groups with multiple
+  icons get a subtle line underneath, with the active dot overlaid on it.
 - Click a workspace to focus it.
 - Hover a workspace for a panel listing its windows; click a row to focus that window, or
   middle-click it to ask that window to close.
 - Workspaces 1–5 are always shown; others appear while they have windows.
+- Empty workspaces outside the persistent range appear after occupied workspaces; persistent
+  slots stay in numeric order.
 - With `perMonitor` on, each monitor's bar shows only the workspaces on that monitor. A
   persistent workspace that does not exist yet shows on every bar, and so does a workspace
   Hyprland has left on a monitor without a bar (a mirror, or a disabled output).
@@ -107,7 +114,6 @@ Set with `omarchy bar set tjcelaya.workspace-icons <key> <value>`:
 | key | default | meaning |
 |---|---|---|
 | `persistentWorkspaces` | `1-5` | always-shown workspaces (`1-5`, `1,2,3`) |
-| `separator` | `\|` | text between workspaces; empty for none |
 | `dedupe` | `true` | one icon per app per workspace |
 | `pollSec` | `3` | terminal re-check interval |
 | `iconSize` | `14` | icon size in px |

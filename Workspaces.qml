@@ -6,8 +6,8 @@ import Quickshell.Hyprland
 import qs.Commons
 import qs.Ui
 
-// Workspace switcher that renders "1: [icons] | 2: [icons] | 3: | ..." — each workspace
-// number followed by the icons of the windows on it. Window-to-icon resolution runs in
+// Workspace switcher that renders "1 [icons] [icons] 3 ..." — empty workspaces
+// show their number, while occupied workspaces show the icons of their windows. Resolution runs in
 // bin/wsicons-state (desktop entries, Omarchy webapps, the program inside terminals); this
 // file turns its icon names into image paths with the same themed lookup the launcher uses.
 BarWidget {
@@ -19,10 +19,12 @@ BarWidget {
     return decodeURIComponent(url.replace(/^file:\/\//, ""))
   }
 
-  readonly property string separator: String(root.setting("separator", "|"))
   readonly property bool dedupe: root.setting("dedupe", true) !== false
   readonly property int pollSec: Math.max(1, Number(root.setting("pollSec", 3)) || 3)
   readonly property int iconSize: Math.max(10, Number(root.setting("iconSize", 14)) || 14)
+  readonly property real iconDividerSize: 2
+  readonly property real iconDividerGap: Style.spaceReal(1)
+  readonly property real iconOpacity: 0.72
   readonly property var persistentIds: parseIds(String(root.setting("persistentWorkspaces", "1-5")))
   // "omarchy bar set" stores true as the string "true" unless --json is given.
   readonly property bool perMonitor: isTrue(root.setting("perMonitor", false))
@@ -30,7 +32,7 @@ BarWidget {
   readonly property var screenMonitor: root.QsWindow.window && root.QsWindow.window.screen
     ? Hyprland.monitorFor(root.QsWindow.window.screen) : null
   readonly property color textColor: bar && bar.barForeground ? bar.barForeground : Color.bar.text
-  readonly property color activeColor: bar && bar.urgent ? bar.urgent : Color.bar.active
+  readonly property color agentActiveColor: bar && bar.urgent ? bar.urgent : Color.bar.active
 
   // [{ws, class, title, program, icon, glyph}] from the last helper run.
   property var windows: []
@@ -89,8 +91,26 @@ BarWidget {
       var ws = root.windows[j].ws
       if (ws > 0 && ids.indexOf(ws) === -1 && elsewhere.indexOf(ws) === -1) ids.push(ws)
     }
-    ids.sort(function(left, right) { return left - right })
+    // Keep new empty workspaces after occupied groups without moving persistent slots.
+    var trailingEmpty = {}
+    for (var k = 0; k < ids.length; k++) {
+      var idToClassify = ids[k]
+      trailingEmpty[idToClassify] = root.persistentIds.indexOf(idToClassify) === -1
+        && !root.workspaceHasWindows(idToClassify)
+    }
+    ids.sort(function(left, right) {
+      if (trailingEmpty[left] !== trailingEmpty[right]) return trailingEmpty[left] ? 1 : -1
+      return left - right
+    })
     return ids
+  }
+
+  function workspaceHasWindows(ws) {
+    var values = Hyprland.workspaces.values
+    for (var i = 0; i < values.length; i++) {
+      if (values[i].id === ws) return values[i].toplevels.values.length > 0
+    }
+    return root.windowsOn(ws).length > 0
   }
 
   function iconSource(icon) {
@@ -290,7 +310,7 @@ BarWidget {
                   anchors.centerIn: parent
                   visible: row.modelData.glyph !== ""
                   text: row.modelData.glyph
-                  color: row.modelData.status === "working" ? root.activeColor : Color.tooltip.text
+                  color: row.modelData.status === "working" ? root.agentActiveColor : Color.tooltip.text
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: root.iconSize
                 }
@@ -431,17 +451,6 @@ BarWidget {
 
         spacing: 0
 
-        Text {
-          visible: !root.vertical && group.index > 0 && root.separator.length > 0
-          text: root.separator
-          color: root.textColor
-          opacity: 0.35
-          font.family: root.bar ? root.bar.fontFamily : Style.font.family
-          font.pixelSize: Style.font.body
-          Layout.leftMargin: Style.spaceReal(1)
-          Layout.rightMargin: Style.spaceReal(1)
-        }
-
         WidgetButton {
           id: cell
           bar: root.bar
@@ -462,15 +471,18 @@ BarWidget {
           onPressed: function() { root.focusWorkspace(group.modelData) }
 
           Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: Style.spaceReal(2)
-            anchors.rightMargin: Style.spaceReal(2)
-            height: 2
-            radius: 1
-            color: root.activeColor
-            visible: group.focused && !root.vertical
+            id: activeDot
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 4
+            height: 4
+            radius: width / 2
+            color: root.textColor
+            opacity: 0.4
+            visible: group.focused
+            y: groupLine.visible
+              ? groupLine.y + (groupLine.height - height) / 2
+              : parent.height - height - Style.spaceReal(1)
+            z: 2
           }
 
           GridLayout {
@@ -483,8 +495,9 @@ BarWidget {
             rowSpacing: Style.spaceReal(1)
 
             Text {
-              text: (group.modelData === 10 ? "0" : String(group.modelData)) + (root.vertical ? "" : ":")
-              color: group.focused ? root.activeColor : root.textColor
+              visible: !group.occupied
+              text: group.modelData === 10 ? "0" : String(group.modelData)
+              color: root.textColor
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.body
               font.bold: group.focused
@@ -496,31 +509,68 @@ BarWidget {
 
               Item {
                 required property var modelData
-                implicitWidth: root.iconSize
-                implicitHeight: root.iconSize
+                required property int index
+                readonly property real dividerExtent: index > 0
+                  ? root.iconDividerSize + root.iconDividerGap : 0
+                implicitWidth: root.vertical ? root.iconSize : root.iconSize + dividerExtent
+                implicitHeight: root.vertical ? root.iconSize + dividerExtent : root.iconSize
                 Layout.alignment: Qt.AlignCenter
 
-                Image {
-                  anchors.fill: parent
-                  visible: modelData.glyph === ""
-                  source: modelData.source
-                  sourceSize.width: root.iconSize * 2
-                  sourceSize.height: root.iconSize * 2
-                  fillMode: Image.PreserveAspectFit
-                  smooth: true
-                  asynchronous: true
+                Item {
+                  width: root.iconSize
+                  height: root.iconSize
+                  x: root.vertical ? (parent.width - width) / 2 : parent.width - width
+                  y: root.vertical ? parent.height - height : (parent.height - height) / 2
+                  opacity: root.iconOpacity
+
+                  Image {
+                    anchors.fill: parent
+                    visible: modelData.glyph === ""
+                    source: modelData.source
+                    sourceSize.width: root.iconSize * 2
+                    sourceSize.height: root.iconSize * 2
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    asynchronous: true
+                  }
+
+                  Text {
+                    anchors.centerIn: parent
+                    visible: modelData.glyph !== ""
+                    text: modelData.glyph
+                    color: root.textColor
+                    font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                    font.pixelSize: root.iconSize
+                  }
                 }
 
-                Text {
-                  anchors.centerIn: parent
-                  visible: modelData.glyph !== ""
-                  text: modelData.glyph
+                Rectangle {
+                  visible: index > 0
+                  width: root.iconDividerSize
+                  height: root.iconDividerSize
+                  radius: width / 2
+                  x: root.vertical ? (parent.width - width) / 2 : 0
+                  y: root.vertical ? 0 : (parent.height - height) / 2
                   color: root.textColor
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: root.iconSize
+                  opacity: 0.35
                 }
               }
             }
+          }
+
+          Rectangle {
+            id: groupLine
+            anchors.left: content.left
+            anchors.right: content.right
+            anchors.top: content.bottom
+            anchors.topMargin: Style.spaceReal(1)
+            anchors.leftMargin: Style.spaceReal(1)
+            anchors.rightMargin: Style.spaceReal(1)
+            height: 1
+            color: root.textColor
+            opacity: 0.35
+            visible: group.icons.length > 1
+            z: 1
           }
         }
       }
